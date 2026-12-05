@@ -4,7 +4,7 @@ from secrets import token_hex
 from urllib.parse import urlsplit
 
 from flask import Flask, redirect, render_template, request, url_for
-from sqlalchemy import DateTime, ForeignKey, String, Text, create_engine, func, select
+from sqlalchemy import DateTime, ForeignKey, String, Text, create_engine, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
@@ -92,9 +92,20 @@ def create_link():
 
 @app.get("/links")
 def list_links():
+    query = request.args.get("q", "").strip()
     with Session(engine) as session:
-        links = session.scalars(select(Link).order_by(Link.id.desc())).all()
-    return render_template("links.html", links=links)
+        statement = select(Link).order_by(Link.id.desc())
+        if query:
+            pattern = f"%{query}%"
+            statement = statement.where(
+                or_(
+                    Link.title.ilike(pattern),
+                    Link.original_url.ilike(pattern),
+                    Link.category.ilike(pattern),
+                )
+            )
+        links = session.scalars(statement).all()
+    return render_template("links.html", links=links, query=query)
 
 
 @app.get("/s/<code>")
